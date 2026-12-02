@@ -9,6 +9,12 @@ jobs:
     uses: invinite-fi/ci-workflows/.github/workflows/<workflow>.yml@main
 ```
 
+## Workflows
+
+| Workflow | What it does |
+| --- | --- |
+| `claude-code-review.yml` | Claude reviews a pull request and comments on it, on `claude-sonnet-5-5` unless the `model` input says otherwise. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. |
+
 ## Claude, without a key
 
 Workflows that call Claude hold no Anthropic API key. The job's GitHub OIDC
