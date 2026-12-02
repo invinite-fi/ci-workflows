@@ -11,12 +11,19 @@
 #         contents: read
 #         pull-requests: write
 #         id-token: write
+#       with:                    # all optional
+#         instructions: |        # added to the review: what this repository cares about
+#           Check every migration for a matching rollback.
+#         # prompt: ...          # or replace the review prompt altogether
+#
+# Claude also follows the calling repository's CLAUDE.md, the place for
+# standards that hold beyond reviews.
 #
 # No secret: the job's GitHub OIDC token is exchanged for a short-lived
 # Anthropic token of the workspace `ci`, through the rule invinite-ci-review
 # (invinite-fi/invinite-upcloud-dev, platform/anthropic/apps/ci.yaml), which
-# admits only this repository's workflows from main, on pull requests. Neither
-# ID below is secret.
+# admits only this repository's claude-*.yml workflows from main, on pull
+# requests. None of the IDs below is secret.
 name: Claude code review
 
 on:
@@ -26,6 +33,14 @@ on:
         type: string
         default: claude-sonnet-5-5
         description: A model the workspace `ci` opens (claude-sonnet-5-5 or claude-haiku-5-5).
+      instructions:
+        type: string
+        default: ""
+        description: Added after the default review prompt, such as what this repository's reviews should look for.
+      prompt:
+        type: string
+        default: ""
+        description: Replaces the default review prompt (/code-review:code-review --comment <pull request>); `instructions` is then ignored.
 
 jobs:
   review:
@@ -42,6 +57,25 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Through the environment, not interpolated into the script, so any text
+      # in the inputs is taken as text.
+      - name: Prompt
+        id: prompt
+        env:
+          PROMPT: ${{ inputs.prompt }}
+          INSTRUCTIONS: ${{ inputs.instructions }}
+          PULL: ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROMPT" ]; then
+            PROMPT="/code-review:code-review --comment $PULL"
+            if [ -n "$INSTRUCTIONS" ]; then
+              PROMPT=$(printf '%s\n\nThis repository asks the review also to:\n%s' "$PROMPT" "$INSTRUCTIONS")
+            fi
+          fi
+          delim="PROMPT_${RANDOM}${RANDOM}"
+          { echo "text<<$delim"; printf '%s\n' "$PROMPT"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
       - uses: anthropics/claude-code-action@v1
         with:
           anthropic_federation_rule_id: fdrl_01FTLH8jqRsbZEFuy8KezYWV
@@ -52,7 +86,7 @@ jobs:
           github_token: ${{ github.token }}
           plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
           plugins: code-review@claude-plugins-official
-          prompt: /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+          prompt: ${{ steps.prompt.outputs.text }}
           claude_args: >-
             --model ${{ inputs.model }}
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
