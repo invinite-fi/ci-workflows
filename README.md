@@ -13,7 +13,7 @@ jobs:
 
 | Workflow | What it does |
 | --- | --- |
-| `claude-code-review.yml` | Claude reviews a pull request and comments on it. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set. Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. |
+| `claude-code-review.yml` | Claude reviews a pull request and comments on it. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set. Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
 
 ## Claude, without a key
 
