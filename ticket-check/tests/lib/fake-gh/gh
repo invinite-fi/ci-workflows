@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Fake gh: logs its arguments and answers from $FAKE_GH_DIR/<n>.match, <n>.out and <n>.code.
+
+all_arguments="$*"
+if [[ -n "${FAKE_GH_LOG:-}" ]]; then
+  echo "$all_arguments" >> "$FAKE_GH_LOG"
+fi
+
+# Pick up the expression that follows --jq, if any.
+jq_expression=""
+previous=""
+for argument in "$@"; do
+  if [[ "$previous" == "--jq" ]]; then
+    jq_expression="$argument"
+  fi
+  previous="$argument"
+done
+
+exit_code=0
+for match_file in "${FAKE_GH_DIR:-/nonexistent}"/*.match; do
+  [[ -e "$match_file" ]] || continue
+  match_text="$(cat "$match_file")"
+  if [[ "$all_arguments" == *"$match_text"* ]]; then
+    base="${match_file%.match}"
+    if [[ -f "$base.out" ]]; then
+      if [[ -n "$jq_expression" ]]; then
+        jq -r "$jq_expression" < "$base.out"
+      else
+        cat "$base.out"
+      fi
+    fi
+    if [[ -f "$base.err" ]]; then
+      cat "$base.err" >&2
+    fi
+    if [[ -f "$base.code" ]]; then
+      exit_code="$(cat "$base.code")"
+    fi
+  fi
+done
+exit "$exit_code"
