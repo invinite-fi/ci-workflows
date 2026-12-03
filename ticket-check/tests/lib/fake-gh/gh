@@ -6,6 +6,17 @@ if [[ -n "${FAKE_GH_LOG:-}" ]]; then
   echo "$all_arguments" >> "$FAKE_GH_LOG"
 fi
 
+# Save the comment text (from --body-file or --comment) to $FAKE_GH_DIR/last-body.
+previous=""
+for argument in "$@"; do
+  if [[ "$previous" == "--body-file" && -n "${FAKE_GH_DIR:-}" ]]; then
+    cp "$argument" "$FAKE_GH_DIR/last-body"
+  elif [[ "$previous" == "--comment" && -n "${FAKE_GH_DIR:-}" ]]; then
+    printf '%s' "$argument" > "$FAKE_GH_DIR/last-body"
+  fi
+  previous="$argument"
+done
+
 # Pick up the expression that follows --jq, if any.
 jq_expression=""
 previous=""
