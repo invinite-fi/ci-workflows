@@ -46,6 +46,12 @@ if [[ -n "$question" ]]; then
   done
 fi
 
+# Replace a comment that looks like it holds a credential.
+comment_text="$(cat "$comment_file")"
+if printf '%s' "$comment_text" | grep -Eq 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'; then
+  comment_text="The ticket check's comment was withheld because it looked like it contained a credential."
+fi
+
 body_file="$(mktemp)"
 trap 'rm -f "$body_file"' EXIT
 
@@ -53,7 +59,7 @@ trap 'rm -f "$body_file"' EXIT
   echo '<!-- work-board:ticket-check -->'
   echo "**Ticket check for #$pull_request_number, $outcome_text: $decision_text**"
   echo
-  cat "$comment_file"
+  printf '%s\n' "$comment_text"
   if [[ -n "$question" ]]; then
     echo
     echo "$question"

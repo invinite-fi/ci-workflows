@@ -38,7 +38,7 @@ run_script() {
 test_refs_same_repo() {
   setup
   printf 'Refs #12\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 12 "$output" "Refs #12 finds ticket 12"
 }
@@ -46,7 +46,7 @@ test_refs_same_repo() {
 test_refs_full_name() {
   setup
   printf 'Refs invinite-fi/x#12\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 12 "$output" "Refs with full repository name finds ticket 12"
 }
@@ -54,7 +54,7 @@ test_refs_full_name() {
 test_refs_case_colon() {
   setup
   printf 'refs: #12\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 12 "$output" "lower case refs with a colon finds ticket 12"
 }
@@ -62,7 +62,7 @@ test_refs_case_colon() {
 test_refs_other_repo_ignored() {
   setup
   printf 'Refs invinite-fi/y#3\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/y/issues/3" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/y/issues/3" '{"state":"open","type":{"name":"Task"}}'
   add_answer 2 "issue list" '[]'
   run_script invinite-fi/x feat/x
   assert_empty "$output" "Refs to another repository is ignored"
@@ -72,8 +72,9 @@ test_refs_other_repo_ignored() {
 test_refs_in_code_fence_ignored() {
   setup
   printf 'text\n```\nRefs #12\n```\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"}}'
   add_answer 2 "issue list" '[{"number":5,"body":"Branch: feat/x"}]'
+  add_answer 3 "api repos/invinite-fi/x/issues/5" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 5 "$output" "Refs in a code fence falls through to the branch search"
 }
@@ -81,7 +82,7 @@ test_refs_in_code_fence_ignored() {
 test_refs_after_code_fence_counts() {
   setup
   printf '```bash\nx\n```\nRefs #12\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open"}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 12 "$output" "Refs after a closed code fence counts"
 }
@@ -92,6 +93,7 @@ test_refs_not_found_falls_through() {
   add_answer 1 "api repos/invinite-fi/x/issues/99999" '' 1
   printf 'gh: Not Found (HTTP 404)\n' > "$FAKE_GH_DIR/1.err"
   add_answer 2 "issue list" '[{"number":5,"body":"Branch: feat/x"}]'
+  add_answer 3 "api repos/invinite-fi/x/issues/5" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 5 "$output" "missing Refs issue falls through to the branch search"
   assert_eq 0 "$status" "exit status is 0"
@@ -100,10 +102,31 @@ test_refs_not_found_falls_through() {
 test_refs_is_pull_request_falls_through() {
   setup
   printf 'Refs #12\n' > "$body_file"
-  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","pull_request":{"url":"u"}}'
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":{"name":"Task"},"pull_request":{"url":"u"}}'
   add_answer 2 "issue list" '[{"number":5,"body":"Branch: feat/x"}]'
+  add_answer 3 "api repos/invinite-fi/x/issues/5" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 5 "$output" "Refs to a pull request falls through to the branch search"
+}
+
+test_refs_untyped_falls_through() {
+  setup
+  printf 'Refs #12\n' > "$body_file"
+  add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"open","type":null}'
+  add_answer 2 "issue list" '[{"number":5,"body":"Branch: feat/x"}]'
+  add_answer 3 "api repos/invinite-fi/x/issues/5" '{"state":"open","type":{"name":"Bug"}}'
+  run_script invinite-fi/x feat/x
+  assert_eq 5 "$output" "Refs to an untyped issue falls through to the branch search"
+}
+
+test_branch_candidate_without_type_skipped() {
+  setup
+  : > "$body_file"
+  add_answer 1 "issue list" '[{"number":4,"body":"Branch: feat/x"},{"number":9,"body":"Branch: feat/x"}]'
+  add_answer 2 "api repos/invinite-fi/x/issues/4" '{"state":"open","type":null}'
+  add_answer 3 "api repos/invinite-fi/x/issues/9" '{"state":"open","type":{"name":"Task"}}'
+  run_script invinite-fi/x feat/x
+  assert_eq 9 "$output" "candidate without a type is skipped, the next Task is printed"
 }
 
 test_refs_api_other_failure() {
@@ -120,6 +143,7 @@ test_refs_closed() {
   printf 'Refs #12\n' > "$body_file"
   add_answer 1 "api repos/invinite-fi/x/issues/12" '{"state":"closed"}'
   add_answer 2 "issue list" '[{"number":5,"body":"Branch: feat/x"}]'
+  add_answer 3 "api repos/invinite-fi/x/issues/5" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_empty "$output" "closed ticket prints nothing"
   assert_eq 0 "$status" "exit status is 0"
@@ -137,6 +161,7 @@ test_branch_match_crlf() {
   setup
   : > "$body_file"
   add_answer 1 "issue list" '[{"number":7,"body":"## Goal\r\n\r\nx\r\n\r\nBranch: feat/x\r\n"}]'
+  add_answer 2 "api repos/invinite-fi/x/issues/7" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 7 "$output" "CRLF issue body matches the branch line"
 }
@@ -153,6 +178,8 @@ test_branch_lowest_number() {
   setup
   : > "$body_file"
   add_answer 1 "issue list" '[{"number":9,"body":"Branch: feat/x"},{"number":4,"body":"Branch: other\nBranch: feat/x"}]'
+  add_answer 2 "api repos/invinite-fi/x/issues/4" '{"state":"open","type":{"name":"Task"}}'
+  add_answer 3 "api repos/invinite-fi/x/issues/9" '{"state":"open","type":{"name":"Task"}}'
   run_script invinite-fi/x feat/x
   assert_eq 4 "$output" "lowest matching number wins"
 }

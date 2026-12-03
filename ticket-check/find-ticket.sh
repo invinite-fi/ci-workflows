@@ -34,17 +34,28 @@ first_refs_number() {
   done < "$body_file"
 }
 
+# True when the issue's type is Task or Bug.
+is_ticket_type() {
+  local type_name
+  type_name="$(printf '%s' "$1" | jq -r '.type.name // empty')"
+  [[ "$type_name" == "Task" || "$type_name" == "Bug" ]]
+}
+
 # Looks up the Refs number; a missing issue or a pull request counts as no Refs.
 refs_number="$(first_refs_number)"
 if [[ -n "$refs_number" ]]; then
   error_file="$(mktemp)"
   if issue_json="$(gh api "repos/$repository/issues/$refs_number" 2>"$error_file")"; then
     if [[ "$(printf '%s' "$issue_json" | jq -r 'has("pull_request")')" == "false" ]]; then
-      if [[ "$(printf '%s' "$issue_json" | jq -r '.state')" == "open" ]]; then
-        echo "$refs_number"
+      if [[ "$(printf '%s' "$issue_json" | jq -r '.state')" != "open" ]]; then
+        rm -f "$error_file"
+        exit 0
       fi
-      rm -f "$error_file"
-      exit 0
+      if is_ticket_type "$issue_json"; then
+        echo "$refs_number"
+        rm -f "$error_file"
+        exit 0
+      fi
     fi
   elif ! grep -q 'HTTP 404' "$error_file"; then
     rm -f "$error_file"
@@ -60,7 +71,16 @@ issues_json="$(gh issue list --repo "$repository" --state open \
   --search "\"Branch: $quoted_branch\" in:body" --limit 20 --json number,body)" \
   || fail "gh issue list failed"
 
-# Keep issues with a line equal to "Branch: <branch>" (trailing CR and spaces removed); print the lowest number.
-printf '%s' "$issues_json" | jq -r --arg branch "Branch: $head_branch" '
+# Keep issues with a line equal to "Branch: <branch>" (trailing CR and spaces removed), lowest number first.
+candidates="$(printf '%s' "$issues_json" | jq -r --arg branch "Branch: $head_branch" '
   [ .[] | select(.body | split("\n") | map(sub("[ \r]+$"; "")) | any(. == $branch)) | .number ]
-  | min // empty'
+  | sort | .[]')"
+
+# Print the first candidate whose issue type is Task or Bug.
+for candidate in $candidates; do
+  candidate_json="$(gh api "repos/$repository/issues/$candidate")" || fail "gh api issues/$candidate failed"
+  if is_ticket_type "$candidate_json"; then
+    echo "$candidate"
+    exit 0
+  fi
+done

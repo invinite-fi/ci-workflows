@@ -138,6 +138,25 @@ test_gh_failure() {
   assert_eq 1 "$(printf '%s\n' "$stderr_output" | grep -c .)" "gh failure prints one stderr line"
 }
 
+test_comment_with_credential_withheld() {
+  local secret fixed
+  fixed="The ticket check's comment was withheld because it looked like it contained a credential."
+  for secret in "ghp_abcdefghijklmnopqrstuvwx" "github_pat_abcdefghijklmnopqrstuvwx" "sk-ant-abcdefghijkl" "eyJabcdefghijkl.abcdefghijkl.sig"; do
+    setup
+    printf 'Done, token %s here.\n' "$secret" > "$comment_file"
+    run_script true not_met "alice"
+    assert_contains "$body" "$fixed" "credential $secret is replaced by the fixed sentence"
+    assert_not_contains "$body" "$secret" "credential $secret is not in the body"
+  done
+}
+
+test_comment_without_credential_kept() {
+  setup
+  printf 'The gh_ prefix helper was renamed.\n' > "$comment_file"
+  run_script true not_met "alice"
+  assert_contains "$body" "The gh_ prefix helper was renamed." "harmless gh_ word is kept"
+}
+
 test_merged_met
 test_merged_not_met
 test_merged_unsure
@@ -147,5 +166,7 @@ test_invalid_decision
 test_invalid_merged
 test_comment_with_quotes
 test_gh_failure
+test_comment_with_credential_withheld
+test_comment_without_credential_kept
 
 exit "$ASSERT_FAILURES"
