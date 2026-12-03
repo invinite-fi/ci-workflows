@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Writes the ticket check's result on the ticket; closes it when the goal is met by a merged pull request.
-# Usage: apply-decision.sh <owner/repo> <ticket> <pr-number> <merged: true|false> <met|not_met|unsure> <comment-file> <assignees, comma-separated>
-# Exits 0 on success, 1 when gh fails, 2 for an invalid merged or decision value.
+# Writes the ticket check's result on the ticket; closes it when the goal is met by a pull request merged into the default branch.
+# Usage: apply-decision.sh <owner/repo> <ticket> <pr-number> <merged: true|false> <met|not_met|unsure> <comment-file> <assignees, comma-separated> <base-branch> <default-branch>
+# Exits 0 on success, 1 when gh fails, 2 for an invalid merged, decision or branch value.
 
 repository="$1"
 ticket="$2"
@@ -10,6 +10,8 @@ merged="$4"
 decision="$5"
 comment_file="$6"
 assignees="$7"
+base_branch="$8"
+default_branch="$9"
 
 fail() {
   echo "apply-decision: $1" >&2
@@ -28,6 +30,18 @@ case "$decision" in
   unsure) decision_text="Not sure" ;;
   *) echo "apply-decision: decision must be met, not_met or unsure" >&2; exit 2 ;;
 esac
+
+if [[ -z "$base_branch" || -z "$default_branch" ]]; then
+  echo "apply-decision: base branch and default branch must not be empty" >&2
+  exit 2
+fi
+
+# A merge into a branch other than the default branch names that branch and never closes the ticket.
+other_branch_note=""
+if [[ "$merged" == "true" && "$base_branch" != "$default_branch" ]]; then
+  outcome_text="merged into \`$base_branch\`"
+  other_branch_note="This ticket stays open: the pull request was merged into \`$base_branch\`, not into the default branch \`$default_branch\`."
+fi
 
 # Pick the question: none for a merged pull request unless the goal is unsure.
 question=""
@@ -60,6 +74,10 @@ trap 'rm -f "$body_file"' EXIT
   echo "**Ticket check for #$pull_request_number, $outcome_text: $decision_text**"
   echo
   printf '%s\n' "$comment_text"
+  if [[ -n "$other_branch_note" ]]; then
+    echo
+    echo "$other_branch_note"
+  fi
   if [[ -n "$question" ]]; then
     echo
     echo "$question"
@@ -70,7 +88,7 @@ trap 'rm -f "$body_file"' EXIT
   fi
 } > "$body_file"
 
-if [[ "$merged" == "true" && "$decision" == "met" ]]; then
+if [[ "$merged" == "true" && "$decision" == "met" && "$base_branch" == "$default_branch" ]]; then
   body="$(cat "$body_file")"
   gh issue close "$ticket" --repo "$repository" --reason completed --comment "$body" >/dev/null \
     || fail "gh issue close $ticket failed"

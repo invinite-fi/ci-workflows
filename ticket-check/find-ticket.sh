@@ -41,7 +41,7 @@ is_ticket_type() {
   [[ "$type_name" == "Task" || "$type_name" == "Bug" ]]
 }
 
-# Looks up the Refs number; a missing issue or a pull request counts as no Refs.
+# Looks up the Refs number; a missing issue, a pull request or an issue that is not a Task or Bug counts as no Refs.
 refs_number="$(first_refs_number)"
 if [[ -n "$refs_number" ]]; then
   error_file="$(mktemp)"

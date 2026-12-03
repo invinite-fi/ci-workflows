@@ -12,6 +12,7 @@ trap 'rm -rf "$scratch_root"' EXIT
 
 marker='<!-- work-board:ticket-check -->'
 merged_question='Is the goal of this ticket met? Close the ticket if it is.'
+other_branch_note='This ticket stays open: the pull request was merged into `develop`, not into the default branch `main`.'
 closed_question='This pull request was closed without merging. Does the work continue in another pull request, or is it dropped? Close this ticket as not planned if it is dropped.'
 
 # Gives each test its own fake gh call log and comment file.
@@ -24,10 +25,10 @@ setup() {
   printf 'The goal is covered.\n' > "$comment_file"
 }
 
-# Runs the script with the fake gh first on PATH; sets status and stderr_output.
+# Runs the script with the fake gh first on PATH; sets status and stderr_output. Base and default branch are main unless given.
 run_script() {
-  local merged="$1" decision="$2" assignees="$3"
-  stderr_output="$(PATH="$fake_gh_directory:$PATH" bash "$script_path" invinite-fi/x 7 12 "$merged" "$decision" "$comment_file" "$assignees" 2>&1 >/dev/null)"
+  local merged="$1" decision="$2" assignees="$3" base_branch="${4-main}" default_branch="${5-main}"
+  stderr_output="$(PATH="$fake_gh_directory:$PATH" bash "$script_path" invinite-fi/x 7 12 "$merged" "$decision" "$comment_file" "$assignees" "$base_branch" "$default_branch" 2>&1 >/dev/null)"
   status=$?
   first_call="$(head -n 1 "$FAKE_GH_LOG")"
   body="$(cat "$FAKE_GH_DIR/last-body" 2>/dev/null)"
@@ -90,6 +91,41 @@ test_not_merged() {
   setup
   run_script false not_met "alice"
   assert_contains "$body" "closed without merging: Goal not met**" "not merged and not met outcome"
+}
+
+test_merged_met_other_branch() {
+  setup
+  run_script true met "alice" develop main
+  assert_contains "$first_call" "issue comment 7 --repo invinite-fi/x --body-file" "met into another branch comments"
+  assert_not_contains "$(cat "$FAKE_GH_LOG")" "issue close" "met into another branch never closes"
+  assert_eq "$marker" "$(printf '%s\n' "$body" | head -n 1)" "met into another branch body starts with the marker"
+  assert_contains "$body" "**Ticket check for #12, merged into \`develop\`: Goal met**" "met into another branch heading names the branch"
+  assert_contains "$body" "$other_branch_note" "met into another branch says why the ticket stays open"
+}
+
+test_merged_not_met_other_branch() {
+  setup
+  run_script true not_met "alice" release/1.2 main
+  assert_contains "$first_call" "issue comment 7 --repo invinite-fi/x --body-file" "not met into another branch comments"
+  assert_contains "$body" "**Ticket check for #12, merged into \`release/1.2\`: Goal not met**" "not met into another branch heading names the branch"
+}
+
+test_not_merged_other_branch() {
+  setup
+  run_script false met "alice" develop main
+  assert_contains "$body" "**Ticket check for #12, closed without merging: Goal met**" "unmerged into another branch keeps the closed heading"
+  assert_not_contains "$body" "merged into" "unmerged into another branch names no branch"
+}
+
+test_missing_branch_names() {
+  setup
+  run_script true met "alice" "" main
+  assert_eq 2 "$status" "empty base branch exits 2"
+  assert_empty "$(cat "$FAKE_GH_LOG")" "empty base branch makes no gh call"
+  setup
+  run_script true met "alice" main ""
+  assert_eq 2 "$status" "empty default branch exits 2"
+  assert_empty "$(cat "$FAKE_GH_LOG")" "empty default branch makes no gh call"
 }
 
 test_no_assignees() {
@@ -161,6 +197,10 @@ test_merged_met
 test_merged_not_met
 test_merged_unsure
 test_not_merged
+test_merged_met_other_branch
+test_merged_not_met_other_branch
+test_not_merged_other_branch
+test_missing_branch_names
 test_no_assignees
 test_invalid_decision
 test_invalid_merged
