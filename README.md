@@ -13,7 +13,7 @@ jobs:
 
 | Workflow | What it does |
 | --- | --- |
-| `claude-code-review.yml` | Claude reviews a pull request and comments on it. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set. Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
+| `claude-code-review.yml` | Claude reviews a pull request and comments on it. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set, `approve: true` approves the pull request when the review raises nothing (see below). Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
 | `claude-ticket-check.yml` | For private repositories only. When a pull request closes, Claude (read-only) checks whether it met the goal of its work-board ticket. The job finds the ticket by a `Refs #<number>` in the pull request description first, then by an open issue whose `Branch:` line names the pull request's branch. It writes the decision on the ticket as a comment, and closes the ticket when the goal is met by a pull request merged into the default branch. Input, optional: `model` is `claude-sonnet-5-5` unless set. Call it on `pull_request` with `types: [closed]`; the calling job grants `contents: read`, `pull-requests: read`, `issues: write` and `id-token: write`. Skips Dependabot and pull requests from forks, which get no `id-token`. |
 
 ## Claude, without a key
@@ -28,3 +28,19 @@ invinite-fi/invinite-upcloud-dev, `platform/anthropic/apps/ci.yaml`.
 
 Because whatever reaches `main` here runs with that trust, `main` is protected:
 changes arrive through reviewed pull requests.
+
+## Approving without a person
+
+With `approve: true`, `claude-code-review.yml` approves the reviewed head
+commit as the Claude GitHub App when Claude raises nothing, which meets a
+required review. The app must be installed on the calling repository. Its
+token is issued only to a workflow identical to the default branch's, so a
+pull request that adds or changes a workflow can't approve itself; GitHub
+Actions' own token must stay unable to approve, since any branch's workflow
+can use it. Branch protection should dismiss an approval when commits are
+pushed after it; each push is reviewed again. The token comes from the
+exchange claude-code-action uses, which is not documented: if it changes,
+approvals stop and a person approves.
+
+This repository reviews itself this way through `review.yml`. A pull request
+that changes `review.yml` gets no approval token, so a person approves it.

@@ -15,9 +15,17 @@
 #         instructions: |        # added to the review: what this repository cares about
 #           Check every migration for a matching rollback.
 #         # prompt: ...          # or replace the review prompt altogether
+#         # approve: true        # approve when the review raises nothing
 #
 # Claude also follows the calling repository's CLAUDE.md, the place for
 # standards that hold beyond reviews.
+#
+# With `approve`, the job `approve` approves the reviewed head commit as the
+# Claude GitHub App, which must be installed on the calling repository. Its
+# token comes from the exchange claude-code-action uses, which issues one only
+# to a workflow identical to the default branch's: a pull request that adds or
+# changes a workflow cannot approve itself. GitHub Actions' own token can't be
+# the approver, because any branch's workflow could use it to approve.
 #
 # No secret: the job's GitHub OIDC token is exchanged for a short-lived
 # Anthropic token of the workspace `ci`, through the rule invinite-ci-review
@@ -41,6 +49,10 @@ on:
         type: string
         default: ""
         description: Replaces the default review prompt (/code-review:code-review --comment <pull request>); `instructions` is then ignored.
+      approve:
+        type: boolean
+        default: false
+        description: Approve the pull request, as the Claude GitHub App, when the review raises nothing.
 
 jobs:
   review:
@@ -56,6 +68,8 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -69,6 +83,8 @@ jobs:
           PROMPT: ${{ inputs.prompt }}
           INSTRUCTIONS: ${{ inputs.instructions }}
           PULL: ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+          APPROVE: ${{ inputs.approve }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           if [ -z "$PROMPT" ]; then
@@ -77,10 +93,16 @@ jobs:
               PROMPT=$(printf '%s\n\nThis repository asks the review also to:\n%s' "$PROMPT" "$INSTRUCTIONS")
             fi
           fi
+          # The code-review command stops early on a pull request it has
+          # commented on or finds trivial; a stop must not read as approval.
+          if [ "$APPROVE" = true ]; then
+            PROMPT=$(printf '%s\n\n%s' "$PROMPT" "Your answer also decides whether this pull request is approved without a person. Review it even if Claude has commented on it before or it looks trivial. Answer approve: true only if you reviewed its changes at head commit $SHA and raised no issue; otherwise false, as when you stopped before reviewing. Give the reason in one sentence.")
+          fi
           delim="PROMPT_${RANDOM}${RANDOM}"
           { echo "text<<$delim"; printf '%s\n' "$PROMPT"; echo "$delim"; } >> "$GITHUB_OUTPUT"
 
       - uses: anthropics/claude-code-action@v1
+        id: claude
         with:
           anthropic_federation_rule_id: fdrl_01FTLH8jqRsbZEFuy8KezYWV
           anthropic_organization_id: 339c7df2-f74d-4b21-9c2e-96b55e1d7030
@@ -94,3 +116,47 @@ jobs:
           claude_args: >-
             --model ${{ inputs.model }}
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            ${{ inputs.approve && '--json-schema ''{"type":"object","properties":{"approve":{"type":"boolean"},"reason":{"type":"string"}},"required":["approve","reason"]}''' || '' }}
+
+  approve:
+    needs: review
+    if: inputs.approve && fromJSON(needs.review.outputs.verdict || '{}').approve == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Approve
+        env:
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REASON: ${{ fromJSON(needs.review.outputs.verdict).reason }}
+          EXCHANGE: https://api.anthropic.com/api/github/github-app-token-exchange
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=claude-code-github-action" | jq -r .value)
+          res=$(curl -sS -X POST -H "Authorization: Bearer $oidc" -w '\n%{http_code}' "$EXCHANGE")
+          code=${res##*$'\n'}
+          res=${res%$'\n'*}
+          if [ "$code" != 200 ]; then
+            if grep -qi 'workflow validation failed\|workflow_not_found_on_default_branch' <<<"$res"; then
+              echo "::notice::Not approved: this pull request changes a workflow that runs it, so a person approves it."
+              exit 0
+            fi
+            echo "::error::No Claude GitHub App token ($code): $res"
+            exit 1
+          fi
+          GH_TOKEN=$(jq -r '.token // .app_token' <<<"$res")
+          echo "::add-mask::$GH_TOKEN"
+          export GH_TOKEN
+          trap 'curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/installation/token || true' EXIT
+
+          # A push since the review gets its own review.
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::Not approved: the pull request has moved on from the reviewed $SHA."
+            exit 0
+          fi
+          gh api "repos/$REPO/pulls/$PR/reviews" -f event=APPROVE -f commit_id="$SHA" -f body="$REASON" >/dev/null

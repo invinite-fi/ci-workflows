@@ -1,0 +1,24 @@
+# This repository's pull requests, reviewed by its own workflow. From main,
+# not ./: the token rule admits only workflows from main, and a pull request
+# is then judged by the review already merged, not one it brings. Claude's
+# approval meets main's required review.
+name: Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+jobs:
+  claude:
+    uses: invinite-fi/ci-workflows/.github/workflows/claude-code-review.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    with:
+      approve: true
+      instructions: |
+        Raise as an issue any change that would let a pull request be approved
+        without a clean review of its head commit, or that widens what a job
+        may do: its permissions, the events it runs on, or which workflows get
+        a Claude token.
