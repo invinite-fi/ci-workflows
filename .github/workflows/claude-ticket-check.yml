@@ -143,8 +143,10 @@ jobs:
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ASSIGNEES: ${{ steps.gather.outputs.assignees }}
-          DECISION: ${{ fromJSON(steps.claude.outputs.structured_output).decision }}
-          COMMENT: ${{ fromJSON(steps.claude.outputs.structured_output).comment }}
+          # GitHub evaluates a step's env even when its `if` skips the step, and
+          # fromJSON('') fails the job: without a ticket, Claude did not run.
+          DECISION: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').decision }}
+          COMMENT: ${{ fromJSON(steps.claude.outputs.structured_output || '{}').comment }}
         run: |
           set -euo pipefail
           printf '%s\n' "$COMMENT" > .ticket-check/comment.md
