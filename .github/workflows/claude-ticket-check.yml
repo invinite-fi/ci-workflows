@@ -29,12 +29,14 @@ on:
 jobs:
   ticket-check:
     # A closed pull request in a private repository, not from a fork. Claude
-    # Code refuses a run a bot started, such as Renovate closing its own PR.
+    # Code refuses a run a bot started, such as Renovate closing its own PR;
+    # the dependency bots are skipped by name, as in claude-code-review.yml.
     if: >-
       github.event_name == 'pull_request'
       && github.event.action == 'closed'
       && github.event.repository.private
-      && !endsWith(github.actor, '[bot]')
+      && github.actor != 'dependabot[bot]'
+      && github.actor != 'invinite-renovate[bot]'
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10

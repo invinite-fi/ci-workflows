@@ -56,11 +56,13 @@ on:
 
 jobs:
   review:
-    # Claude Code refuses a run a bot started (Dependabot, Renovate), and a
-    # draft is not ready. A pull request from a fork gets no id-token, so it
-    # could not federate.
+    # Claude Code refuses a run a bot started, so the dependency bots are
+    # skipped by name: a skipped job passes a required check, and any other
+    # bot's push fails it instead. A draft is not ready. A pull request from a
+    # fork gets no id-token, so it could not federate.
     if: >-
-      !endsWith(github.actor, '[bot]')
+      github.actor != 'dependabot[bot]'
+      && github.actor != 'invinite-renovate[bot]'
       && !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
