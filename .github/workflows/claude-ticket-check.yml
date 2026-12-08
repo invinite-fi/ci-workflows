@@ -28,12 +28,13 @@ on:
 
 jobs:
   ticket-check:
-    # A closed pull request in a private repository, not from Dependabot or a fork.
+    # A closed pull request in a private repository, not from a fork. Claude
+    # Code refuses a run a bot started, such as Renovate closing its own PR.
     if: >-
       github.event_name == 'pull_request'
       && github.event.action == 'closed'
       && github.event.repository.private
-      && github.actor != 'dependabot[bot]'
+      && !endsWith(github.actor, '[bot]')
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10

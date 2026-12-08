@@ -56,10 +56,11 @@ on:
 
 jobs:
   review:
-    # Claude Code refuses a bot's pull request, and a draft is not ready. A
-    # pull request from a fork gets no id-token, so it could not federate.
+    # Claude Code refuses a run a bot started (Dependabot, Renovate), and a
+    # draft is not ready. A pull request from a fork gets no id-token, so it
+    # could not federate.
     if: >-
-      github.actor != 'dependabot[bot]'
+      !endsWith(github.actor, '[bot]')
       && !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
