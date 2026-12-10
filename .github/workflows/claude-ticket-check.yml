@@ -46,6 +46,13 @@ jobs:
       issues: write
       id-token: write
     steps:
+      # claude-code-action runs only inside a git checkout of this repository.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - uses: actions/checkout@v7.0.1
         with:
           repository: invinite-fi/ci-workflows
