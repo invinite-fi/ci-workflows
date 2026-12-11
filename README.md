@@ -13,7 +13,7 @@ jobs:
 
 | Workflow | What it does |
 | --- | --- |
-| `claude-code-review.yml` | Claude reviews a pull request and comments on it. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set, `approve: true` approves the pull request when the review raises nothing (see below). Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
+| `claude-code-review.yml` | Claude reviews a pull request, and the workflow comments on it: inline on each issue, or once when there is none. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set, `approve: true` approves the pull request when the review raises nothing (see below). Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
 | `claude-ticket-check.yml` | For private repositories only. When a pull request closes, Claude (read-only) checks whether it met the goal of its work-board ticket. The job finds the ticket by a `Refs #<number>` in the pull request description first, then by an open issue whose `Branch:` line names the pull request's branch. It writes the decision on the ticket as a comment, and closes the ticket when the goal is met by a pull request merged into the default branch. Input, optional: `model` is `claude-sonnet-5-5` unless set. Call it on `pull_request` with `types: [closed]`; the calling job grants `contents: read`, `pull-requests: read`, `issues: write` and `id-token: write`. Skips Dependabot and pull requests from forks, which get no `id-token`. |
 
 ## Claude, without a key
@@ -28,6 +28,16 @@ invinite-fi/invinite-upcloud-dev, `platform/anthropic/apps/ci.yaml`.
 
 Because whatever reaches `main` here runs with that trust, `main` is protected:
 changes arrive through reviewed pull requests.
+
+## Paid by the plan's API credits
+
+Claude runs as headless Claude Code (`claude -p`, through `claude/run.sh`),
+which is billed as Claude Agent SDK usage: the Team plan's monthly API credits
+pay for it. Runs started by `anthropics/claude-code-action` count as Claude Code
+usage, which those credits don't cover
+([Anthropic](https://support.claude.com/en/articles/17154008)), so these
+workflows don't use the action. When Claude's run fails, the job's log shows the
+error Claude reports, such as a credit balance that is too low.
 
 ## Approving without a person
 
