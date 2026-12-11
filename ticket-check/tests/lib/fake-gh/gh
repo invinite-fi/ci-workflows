@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Fake gh: logs its arguments and answers from $FAKE_GH_DIR/<n>.match, <n>.out and <n>.code.
+# A .match is looked for in the arguments and in the request body given with --input.
 
 all_arguments="$*"
 if [[ -n "${FAKE_GH_LOG:-}" ]]; then
   echo "$all_arguments" >> "$FAKE_GH_LOG"
 fi
 
-# Save the comment text (from --body-file or --comment) to $FAKE_GH_DIR/last-body.
+# Save the comment text (from --body-file or --comment) to $FAKE_GH_DIR/last-body,
+# and append each request body (from --input) to $FAKE_GH_DIR/inputs.
+input_text=""
 previous=""
 for argument in "$@"; do
   if [[ "$previous" == "--body-file" && -n "${FAKE_GH_DIR:-}" ]]; then
     cp "$argument" "$FAKE_GH_DIR/last-body"
   elif [[ "$previous" == "--comment" && -n "${FAKE_GH_DIR:-}" ]]; then
     printf '%s' "$argument" > "$FAKE_GH_DIR/last-body"
+  elif [[ "$previous" == "--input" && -n "${FAKE_GH_DIR:-}" ]]; then
+    input_text="$(cat "$argument")"
+    printf "%s\n" "$input_text" >> "$FAKE_GH_DIR/inputs"
   fi
   previous="$argument"
 done
@@ -31,7 +37,7 @@ exit_code=0
 for match_file in "${FAKE_GH_DIR:-/nonexistent}"/*.match; do
   [[ -e "$match_file" ]] || continue
   match_text="$(cat "$match_file")"
-  if [[ "$all_arguments" == *"$match_text"* ]]; then
+  if [[ "$all_arguments $input_text" == *"$match_text"* ]]; then
     base="${match_file%.match}"
     if [[ -f "$base.out" ]]; then
       if [[ -n "$jq_expression" ]]; then

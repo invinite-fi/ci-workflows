@@ -1,4 +1,4 @@
-# Runs the shell tests of the ticket check on every pull request.
+# Runs the shell tests on every pull request.
 name: test
 
 on:
@@ -13,3 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: bash ticket-check/tests/run.sh
+
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash review/tests/test_post_review.sh
+      - run: bash review/tests/test_trusted_config.sh
+
+  claude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash claude/tests/test_run.sh

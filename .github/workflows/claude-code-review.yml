@@ -1,5 +1,5 @@
-# Claude reviews a pull request and comments on it: inline on each issue it
-# finds, or once when it finds none. A repository calls it:
+# Claude reviews a pull request and the workflow comments on it: inline on each
+# issue Claude finds, or once when it finds none. A repository calls it:
 #
 #   on:
 #     pull_request:
@@ -19,6 +19,12 @@
 #
 # Claude also follows the calling repository's CLAUDE.md, the place for
 # standards that hold beyond reviews.
+#
+# Claude runs as headless Claude Code (claude/run.sh), which the Team plan's
+# monthly API credits pay for; they don't pay for anthropics/claude-code-action.
+# It runs in the pull request's checkout with the base commit's Claude config
+# (review/trusted-config.sh): the pull request's own hooks would get the job's
+# tokens, and its CLAUDE.md would steer the review that decides approval.
 #
 # With `approve`, the job `approve` approves the reviewed head commit as the
 # Claude GitHub App, which must be installed on the calling repository. Its
@@ -48,7 +54,7 @@ on:
       prompt:
         type: string
         default: ""
-        description: Replaces the default review prompt (/code-review:code-review --comment <pull request>); `instructions` is then ignored.
+        description: Replaces the default review prompt (/code-review:code-review <pull request>); `instructions` is then ignored.
       approve:
         type: boolean
         default: false
@@ -56,10 +62,9 @@ on:
 
 jobs:
   review:
-    # Claude Code refuses a run a bot started, so the dependency bots are
-    # skipped by name: a skipped job passes a required check, and any other
-    # bot's push fails it instead. A draft is not ready. A pull request from a
-    # fork gets no id-token, so it could not federate.
+    # The dependency bots are skipped by name: a skipped job passes a required
+    # check. A draft is not ready. A pull request from a fork gets no id-token,
+    # so it could not federate.
     if: >-
       github.actor != 'dependabot[bot]'
       && github.actor != 'invinite-renovate[bot]'
@@ -72,16 +77,28 @@ jobs:
       pull-requests: write
       id-token: write
     outputs:
-      verdict: ${{ steps.claude.outputs.structured_output }}
+      approve: ${{ steps.post.outputs.approve }}
+      reason: ${{ steps.post.outputs.reason }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
 
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: invinite-fi/ci-workflows
+          ref: main
+          path: .ci-workflows
+          persist-credentials: false
+
+      - name: Trusted Claude config
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .ci-workflows/review/trusted-config.sh "$BASE_SHA"
+
       # Through the environment, not interpolated into the script, so any text
       # in the inputs is taken as text.
       - name: Prompt
-        id: prompt
         env:
           PROMPT: ${{ inputs.prompt }}
           INSTRUCTIONS: ${{ inputs.instructions }}
@@ -91,39 +108,62 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$PROMPT" ]; then
-            PROMPT="/code-review:code-review --comment $PULL"
+            PROMPT="/code-review:code-review $PULL"
             if [ -n "$INSTRUCTIONS" ]; then
               PROMPT=$(printf '%s\n\nThis repository asks the review also to:\n%s' "$PROMPT" "$INSTRUCTIONS")
             fi
           fi
+          PROMPT=$(printf '%s\n\n%s' "$PROMPT" "Post nothing on GitHub: this workflow posts your answer. Set reviewed to false if you stopped before reviewing the changes, and give the reason. Otherwise set reviewed to true, give the outcome in one sentence as reason, and list in issues each issue to raise as an inline comment: path from the repository root; line, and start_line for a range, on the head side of the diff and inside a hunk; and body, the comment itself. Write a body as a brief description of the issue, with a committable suggestion block only when committing it fixes the issue entirely, and link code with the full head SHA $SHA. Leave issues empty when the review raises nothing.")
           # The code-review command stops early on a pull request it has
           # commented on or finds trivial; a stop must not read as approval.
           if [ "$APPROVE" = true ]; then
-            PROMPT=$(printf '%s\n\n%s' "$PROMPT" "Your answer also decides whether this pull request is approved without a person. Review it even if Claude has commented on it before or it looks trivial. Answer approve: true only if you reviewed its changes at head commit $SHA and raised no issue; otherwise false, as when you stopped before reviewing. Give the reason in one sentence.")
+            PROMPT=$(printf '%s\n\n%s' "$PROMPT" "Your answer also decides whether this pull request is approved without a person: it is approved when you reviewed its changes at head commit $SHA and issues is empty. Review it even if Claude has commented on it before or it looks trivial.")
           fi
-          delim="PROMPT_${RANDOM}${RANDOM}"
-          { echo "text<<$delim"; printf '%s\n' "$PROMPT"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/claude"
+          printf '%s\n' "$PROMPT" > "$RUNNER_TEMP/claude/prompt.md"
 
-      - uses: anthropics/claude-code-action@v1
-        id: claude
-        with:
-          anthropic_federation_rule_id: fdrl_01FTLH8jqRsbZEFuy8KezYWV
-          anthropic_organization_id: 339c7df2-f74d-4b21-9c2e-96b55e1d7030
-          anthropic_service_account_id: svac_01HZLjwSHRFA93Du41vXJo3S
-          # Comments as github-actions, so the Claude GitHub App need not be
-          # installed on the calling repository.
-          github_token: ${{ github.token }}
-          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
-          plugins: code-review@claude-plugins-official
-          prompt: ${{ steps.prompt.outputs.text }}
-          claude_args: >-
-            --model ${{ inputs.model }}
-            --allowedTools "mcp__github_inline_comment__create_inline_comment"
-            ${{ inputs.approve && '--json-schema ''{"type":"object","properties":{"approve":{"type":"boolean"},"reason":{"type":"string"}},"required":["approve","reason"]}''' || '' }}
+      - name: Claude reviews
+        env:
+          # Claude reads the pull request with gh, as the job's token.
+          GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ inputs.model }}
+          CLAUDE_CODE_VERSION: 2.1.337
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01FTLH8jqRsbZEFuy8KezYWV
+          ANTHROPIC_ORGANIZATION_ID: 339c7df2-f74d-4b21-9c2e-96b55e1d7030
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01HZLjwSHRFA93Du41vXJo3S
+          CLAUDE_PLUGIN_MARKETPLACE: https://github.com/anthropics/claude-plugins-official.git
+          CLAUDE_PLUGINS: code-review@claude-plugins-official
+          SCHEMA: >-
+            {"type":"object","properties":{"reviewed":{"type":"boolean"},"reason":{"type":"string"},
+            "issues":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},
+            "line":{"type":"integer"},"start_line":{"type":"integer"},"body":{"type":"string"}},
+            "required":["path","line","body"],"additionalProperties":false}}},
+            "required":["reviewed","reason","issues"],"additionalProperties":false}
+        run: |
+          set -euo pipefail
+          bash .ci-workflows/claude/run.sh "$RUNNER_TEMP/claude/prompt.md" "$RUNNER_TEMP/claude/result.json" \
+            --model "$MODEL" \
+            --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)" \
+            --disallowedTools "Edit,Write,NotebookEdit,Bash(gh pr comment:*),Read(./.ci-workflows/**),Read(//home/runner/work/_temp/**)" \
+            --json-schema "$SCHEMA"
+
+      - name: Post the review
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          verdict="$RUNNER_TEMP/claude/verdict.json"
+          jq -e .structured_output "$RUNNER_TEMP/claude/result.json" > "$verdict" \
+            || { echo "::error::Claude gave no structured answer."; exit 1; }
+          bash .ci-workflows/review/post-review.sh "$REPOSITORY" "$PULL_NUMBER" "$SHA" "$verdict"
 
   approve:
     needs: review
-    if: inputs.approve && fromJSON(needs.review.outputs.verdict || '{}').approve == true
+    if: inputs.approve && needs.review.outputs.approve == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -134,7 +174,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          REASON: ${{ fromJSON(needs.review.outputs.verdict).reason }}
+          REASON: ${{ fromJSON(needs.review.outputs.reason) }}
           EXCHANGE: https://api.anthropic.com/api/github/github-app-token-exchange
         run: |
           set -euo pipefail
