@@ -79,10 +79,17 @@ for plugin in ${CLAUDE_PLUGINS:-}; do
   claude plugin install "$plugin"
 done
 
-claude -p "$(cat "$prompt_file")" --output-format json "$@" > "$result_file" || true
+# After --, a prompt that starts with - is not read as a flag.
+claude -p --output-format json "$@" -- "$(cat "$prompt_file")" > "$result_file" || true
 
+# A run that ends in an error subtype, such as error_max_turns, has no result.
 if ! jq -e '.is_error == false' "$result_file" > /dev/null 2>&1; then
-  echo "::error::Claude failed: $(jq -r '.result // empty' "$result_file" 2>/dev/null | head -c 2000)"
+  error="$(jq -r '
+    if (.result // "") != "" then .result
+    elif (.errors // []) != [] then .errors | join("; ")
+    else .subtype // "no result" end
+  ' "$result_file" 2> /dev/null || echo "no result")"
+  echo "::error::Claude failed: ${error:0:2000}"
   exit 1
 fi
 jq -r '"Claude: \(.num_turns) turns, \(.total_cost_usd) USD"' "$result_file"

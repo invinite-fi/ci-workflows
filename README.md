@@ -13,7 +13,7 @@ jobs:
 
 | Workflow | What it does |
 | --- | --- |
-| `claude-code-review.yml` | Claude reviews a pull request, and the workflow comments on it: inline on each issue, or once when there is none. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set, `approve: true` approves the pull request when the review raises nothing (see below). Claude also follows the calling repository's `CLAUDE.md`. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
+| `claude-code-review.yml` | Claude reviews a pull request, and the workflow comments on it: inline on each issue, or once when there is none. Inputs, all optional: `instructions` adds to the review prompt (what this repository's reviews should look for), `prompt` replaces it, `model` is `claude-sonnet-5-5` unless set, `approve: true` approves the pull request when the review raises nothing (see below). Claude also follows the calling repository's `CLAUDE.md`, as on the base branch. Call it on `pull_request`; the calling job grants `contents: read`, `pull-requests: write` and `id-token: write`. Skips drafts, Dependabot and pull requests from forks, which get no `id-token`. |
 | `claude-ticket-check.yml` | For private repositories only. When a pull request closes, Claude (read-only) checks whether it met the goal of its work-board ticket. The job finds the ticket by a `Refs #<number>` in the pull request description first, then by an open issue whose `Branch:` line names the pull request's branch. It writes the decision on the ticket as a comment, and closes the ticket when the goal is met by a pull request merged into the default branch. Input, optional: `model` is `claude-sonnet-5-5` unless set. Call it on `pull_request` with `types: [closed]`; the calling job grants `contents: read`, `pull-requests: read`, `issues: write` and `id-token: write`. Skips Dependabot and pull requests from forks, which get no `id-token`. |
 
 ## Claude, without a key
@@ -51,6 +51,12 @@ can use it. Branch protection should dismiss an approval when commits are
 pushed after it; each push is reviewed again. The token comes from the
 exchange claude-code-action uses, which is not documented: if it changes,
 approvals stop and a person approves.
+
+Claude reviews the pull request's code with the base commit's Claude config:
+`.claude/`, `.mcp.json`, `CLAUDE.md`, `AGENTS.md` and the like
+(`review/trusted-config.sh`). A pull request's own hooks would otherwise run
+with the job's tokens, and its `CLAUDE.md` would steer the review that decides
+approval.
 
 This repository reviews itself this way through `review.yml`. A pull request
 that changes `review.yml` gets no approval token, so a person approves it.

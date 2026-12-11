@@ -22,6 +22,9 @@
 #
 # Claude runs as headless Claude Code (claude/run.sh), which the Team plan's
 # monthly API credits pay for; they don't pay for anthropics/claude-code-action.
+# It runs in the pull request's checkout with the base commit's Claude config
+# (review/trusted-config.sh): the pull request's own hooks would get the job's
+# tokens, and its CLAUDE.md would steer the review that decides approval.
 #
 # With `approve`, the job `approve` approves the reviewed head commit as the
 # Claude GitHub App, which must be installed on the calling repository. Its
@@ -88,6 +91,11 @@ jobs:
           path: .ci-workflows
           persist-credentials: false
 
+      - name: Trusted Claude config
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .ci-workflows/review/trusted-config.sh "$BASE_SHA"
+
       # Through the environment, not interpolated into the script, so any text
       # in the inputs is taken as text.
       - name: Prompt
@@ -135,6 +143,7 @@ jobs:
           set -euo pipefail
           bash .ci-workflows/claude/run.sh "$RUNNER_TEMP/claude/prompt.md" "$RUNNER_TEMP/claude/result.json" \
             --model "$MODEL" \
+            --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)" \
             --disallowedTools "Edit,Write,NotebookEdit,Bash(gh pr comment:*),Read(./.ci-workflows/**),Read(//home/runner/work/_temp/**)" \
             --json-schema "$SCHEMA"
 
@@ -151,8 +160,6 @@ jobs:
           jq -e .structured_output "$RUNNER_TEMP/claude/result.json" > "$verdict" \
             || { echo "::error::Claude gave no structured answer."; exit 1; }
           bash .ci-workflows/review/post-review.sh "$REPOSITORY" "$PULL_NUMBER" "$SHA" "$verdict"
-          echo "approve=$(jq '.reviewed and (.issues | length == 0)' "$verdict")" >> "$GITHUB_OUTPUT"
-          echo "reason=$(jq -c .reason "$verdict")" >> "$GITHUB_OUTPUT"
 
   approve:
     needs: review
