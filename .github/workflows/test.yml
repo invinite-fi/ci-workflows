@@ -26,3 +26,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: bash claude/tests/test_run.sh
+
+  release-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash release-notes/tests/test_release_notes.sh
+      # The action as a caller runs it: a section's notes, in the file it names.
+      - id: notes
+        uses: ./release-notes
+        with:
+          tag: v1.1.0
+          changelog: release-notes/tests/CHANGELOG.md
+      - run: diff -u release-notes/tests/expected/v1.1.0.md "$NOTES"
+        env:
+          NOTES: ${{ steps.notes.outputs.notes-file }}
+
+  dependabot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash dependabot/tests/test_check.sh
+
+  renovate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: lts/*
+      - run: >-
+          npx --yes --package renovate@45.43.5 -- renovate-config-validator --strict
+          renovate/default.json renovate/grouped.json

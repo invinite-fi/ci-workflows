@@ -1,0 +1,30 @@
+name: Dependabot
+description: >-
+  Holds .github/dependabot.yml to the cooldowns and groups in check.sh
+  and lets a Dependabot pull request merge itself once the required checks pass.
+inputs:
+  automerge:
+    description: >-
+      Turn on GitHub's auto-merge (squash) for a Dependabot pull request, unless it bumps
+      GitHub Actions: GITHUB_TOKEN can't merge a change to a workflow file. Needs auto-merge
+      allowed on the repository, `contents: write` and `pull-requests: write`.
+    default: "true"
+  token:
+    description: The token that turns on auto-merge.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: dependabot.yml groups every update and waits out its cooldown
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/check.sh"
+    - name: Auto-merge a Dependabot pull request
+      if: >-
+        inputs.automerge == 'true' && github.event_name == 'pull_request'
+        && github.actor == 'dependabot[bot]'
+        && !startsWith(github.head_ref, 'dependabot/github_actions')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR_URL: ${{ github.event.pull_request.html_url }}
+      run: gh pr merge --auto --squash "$PR_URL"

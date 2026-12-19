@@ -1,0 +1,5 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "default, with every minor and patch update outside a repository's own groups in one pull request.",
+  "extends": ["github>invinite-fi/ci-workflows//renovate/default", "group:allNonMajor"]
+}
