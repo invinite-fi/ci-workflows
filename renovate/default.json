@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "invinite-fi defaults: a release waits 7 days (14 for a major, 5 for a patch) before an update proposes it, and the update merges itself once its checks pass. A repository groups its updates itself, or extends grouped.",
+  "extends": ["config:recommended"],
+  "automerge": true,
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "matchUpdateTypes": ["patch"],
+      "minimumReleaseAge": "5 days"
+    },
+    {
+      "description": "GHCR, Quay and ECR publish no release times, so their image updates come without an age rather than never.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/**", "quay.io/**", "*.dkr.ecr.*.amazonaws.com/**"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    }
+  ]
+}

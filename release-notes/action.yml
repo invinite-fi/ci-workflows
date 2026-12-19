@@ -1,0 +1,50 @@
+name: Release notes
+description: >-
+  A tag's GitHub release notes from CHANGELOG.md: the version's section and its compare link.
+  Fails when the changelog has no section for the tag; with `create`, makes the release too.
+inputs:
+  tag:
+    description: The release's tag, vX.Y.Z or vX.Y.Z-pre.
+    default: ${{ github.ref_name }}
+  changelog:
+    description: The changelog, in Keep a Changelog form, relative to the workspace.
+    default: CHANGELOG.md
+  create:
+    description: >-
+      Create the release, titled with the tag and marked a prerelease for a `-` version, unless
+      the tag has one. Needs `contents: write`.
+    default: "false"
+  token:
+    description: The token that creates the release.
+    default: ${{ github.token }}
+outputs:
+  notes-file:
+    description: The notes, as a file.
+    value: ${{ steps.notes.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - id: notes
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        CHANGELOG: ${{ inputs.changelog }}
+      run: |
+        file="$RUNNER_TEMP/release-notes-${TAG//\//-}.md"
+        sh "$GITHUB_ACTION_PATH/release-notes.sh" "$TAG" "$CHANGELOG" > "$file"
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+    - if: inputs.create == 'true'
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        NOTES: ${{ steps.notes.outputs.file }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          echo "$TAG has a release"
+          exit 0
+        fi
+        pre=()
+        case "$TAG" in *-*) pre=(--prerelease) ;; esac
+        gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+          --notes-file "$NOTES" "${pre[@]}"

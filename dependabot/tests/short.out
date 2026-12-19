@@ -1,0 +1,10 @@
+short.yml: npm /: cooldown default-days under 7
+short.yml: npm /: no groups
+short.yml: npm /: cooldown semver-major-days under 14
+short.yml: npm /: cooldown semver-minor-days under 7
+short.yml: npm /: cooldown semver-patch-days under 5
+short.yml: pip /shim: cooldown semver-major-days under 14
+short.yml: pip /shim: cooldown semver-minor-days under 7
+short.yml: pip /shim: cooldown semver-patch-days under 5
+short.yml: docker /: cooldown default-days under 7
+short.yml: docker /: semver-*-days set; docker takes default-days alone
