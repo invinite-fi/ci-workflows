@@ -57,4 +57,4 @@ jobs:
           node-version: lts/*
       - run: >-
           npx --yes --package renovate@45.43.5 -- renovate-config-validator --strict
-          renovate/default.json renovate/grouped.json
+          renovate/default.json

@@ -1,8 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "invinite-fi defaults: a release waits 7 days (14 for a major, 5 for a patch) before an update proposes it, and the update merges itself once its checks pass. A repository groups its updates itself, or extends grouped.",
+  "description": "invinite-fi defaults: a release waits 7 days (14 for a major, 5 for a patch) before an update proposes it, updates come grouped on Mondays so each ecosystem opens one or two pull requests a week, and an update merges itself once its checks pass.",
   "extends": ["config:recommended"],
   "automerge": true,
+  "schedule": ["on monday"],
   "minimumReleaseAge": "7 days",
   "packageRules": [
     {
@@ -18,6 +19,59 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/**", "quay.io/**", "*.dkr.ecr.*.amazonaws.com/**"],
       "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Every minor and patch update of an ecosystem in one pull request. A major outside a group comes alone, since it usually needs code changes. Later rules take a package out of this group.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "{{manager}} minor-and-patch"
+    },
+    {
+      "description": "Families that fail when only one member moves come together, majors included: without separateMajorMinor false, Renovate gives a group's majors a pull request of their own.",
+      "matchPackageNames": ["svelte", "@sveltejs/*", "svelte-*"],
+      "groupName": "svelte",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["vite", "@vitejs/*"],
+      "groupName": "vite",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["vitest", "@vitest/*", "playwright", "@playwright/*"],
+      "groupName": "test",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["axum", "axum-*", "tower", "tower-*", "hyper", "hyper-*"],
+      "groupName": "axum",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["tokio", "tokio-*", "futures*"],
+      "groupName": "tokio",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["utoipa*"],
+      "groupName": "utoipa",
+      "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["opentelemetry*", "tracing-opentelemetry"],
+      "groupName": "opentelemetry",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "A formatter can reformat code, which would hold back every other update in its group; it comes alone, with its fixes.",
+      "matchPackageNames": ["@biomejs/biome", "prettier", "prettier-plugin-*", "ruff"],
+      "groupName": "{{manager}} format",
+      "separateMajorMinor": false
+    },
+    {
+      "description": "Every GitHub Actions update in one pull request, majors included.",
+      "matchManagers": ["github-actions"],
+      "groupName": "actions",
+      "separateMajorMinor": false
     }
   ]
 }
