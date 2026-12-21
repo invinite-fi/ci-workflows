@@ -44,7 +44,9 @@ utoipa, opentelemetry) and an ecosystem's formatters each in their own with
 their majors, and every GitHub Actions update in one, majors included. Any other
 major comes alone. A repository's own `groupName` rules come later and win, so a
 repository that groups its GitHub Actions minor and patch updates itself splits
-the Actions pull request in two.
+the Actions pull request in two. There is no hourly limit on new pull requests:
+Renovate's default of 2 an hour would let a repository that runs Renovate once
+on a Monday open only 2 a week.
 
 ```json
 { "extends": ["github>invinite-fi/ci-workflows//renovate/default"] }
