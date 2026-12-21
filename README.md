@@ -35,8 +35,16 @@ once its checks pass: by GitHub's auto-merge where the repository allows it,
 otherwise by Renovate on its next run. A repository without checks gets no
 merges, and a public one must require its checks, or GitHub merges at once.
 Images from GHCR, Quay and ECR, which publish no release times, come without an
-age. `renovate/grouped.json` adds every other minor and patch update in one
-pull request.
+age.
+
+Updates come grouped, and new pull requests open on Mondays, so each ecosystem
+opens one or two a week: an ecosystem's minor and patch updates in one pull
+request, families that must move together (svelte, vite, test, axum, tokio,
+utoipa, opentelemetry) and an ecosystem's formatters each in their own with
+their majors, and every GitHub Actions update in one, majors included. Any other
+major comes alone. A repository's own `groupName` rules come later and win, so a
+repository that groups its GitHub Actions minor and patch updates itself splits
+the Actions pull request in two.
 
 ```json
 { "extends": ["github>invinite-fi/ci-workflows//renovate/default"] }
