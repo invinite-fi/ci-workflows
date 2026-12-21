@@ -4,6 +4,7 @@
   "extends": ["config:recommended"],
   "automerge": true,
   "schedule": ["on monday"],
+  "prHourlyLimit": 0,
   "minimumReleaseAge": "7 days",
   "packageRules": [
     {
