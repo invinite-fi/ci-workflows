@@ -22,8 +22,13 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Every minor and patch update of an ecosystem in one pull request. A major outside a group comes alone, since it usually needs code changes. Later rules take a package out of this group.",
-      "matchUpdateTypes": ["minor", "patch"],
+      "description": "Every patch, and every minor from 1.0 on, of an ecosystem in one pull request. A major, or a minor below 1.0, which semver lets break things, comes alone, since it usually needs code changes. Later rules take a package out of this group.",
+      "matchUpdateTypes": ["patch"],
+      "groupName": "{{manager}} minor-and-patch"
+    },
+    {
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "!/^v?0\\./",
       "groupName": "{{manager}} minor-and-patch"
     },
     {

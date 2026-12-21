@@ -38,11 +38,12 @@ Images from GHCR, Quay and ECR, which publish no release times, come without an
 age.
 
 Updates come grouped, and new pull requests open on Mondays, so each ecosystem
-opens one or two a week: an ecosystem's minor and patch updates in one pull
-request, families that must move together (svelte, vite, test, axum, tokio,
+opens one or two a week: an ecosystem's patches and its minors from 1.0 on in
+one pull request, families that must move together (svelte, vite, test, axum, tokio,
 utoipa, opentelemetry) and an ecosystem's formatters each in their own with
 their majors, and every GitHub Actions update in one, majors included. Any other
-major comes alone. A repository's own `groupName` rules come later and win, so a
+major comes alone, and so does a minor below 1.0, which semver lets break
+things. A repository's own `groupName` rules come later and win, so a
 repository that groups its GitHub Actions minor and patch updates itself splits
 the Actions pull request in two. There is no hourly limit on new pull requests:
 Renovate's default of 2 an hour would let a repository that runs Renovate once
